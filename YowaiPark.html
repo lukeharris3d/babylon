@@ -120,6 +120,7 @@
       const canvas = document.getElementById("renderCanvas");
       // 4th arg (true) enables HiDPI / Retina resolution (adaptToDeviceRatio)
       const engine = new BABYLON.Engine(canvas, true, undefined, true);
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
       // Disable Babylon's default full-screen loading spinner
       BABYLON.SceneLoader.ShowLoadingScreen = false;
@@ -143,7 +144,7 @@
         const model1Url =
           "https://lukeharris3d.github.io/babylon/glb/YowaiPark.glb";
         const envUrl =
-          "https://assets.babylonjs.com/environments/sanGiuseppeBridge.env";
+          "https://lukeharris3d.github.io/babylon/glb/sanGiuseppeBridge.env";
 
         // 1. ArcRotateCamera Setup
         const camera = new BABYLON.ArcRotateCamera(
@@ -171,7 +172,7 @@
         // Simple Lighting
         const light = new BABYLON.DirectionalLight(
           "dir01",
-          new BABYLON.Vector3(0.3, -1, -0.1),
+          new BABYLON.Vector3(0.3, -1, -0.3),
           scene
         );
         light.position = new BABYLON.Vector3(0, 15, 0);
@@ -181,7 +182,7 @@
         // Shadows
         const shadowGenerator = new BABYLON.ShadowGenerator(2048, light);
         shadowGenerator.bias = 0.01;
-        shadowGenerator.darkness = 0.8;
+        //shadowGenerator.darkness = 0.8;
 
         // Ensure all newly added meshes receive shadows
         scene.onNewMeshAddedObservable.add((mesh) => {
@@ -201,7 +202,7 @@
         );
         shadowCatcherMat.shadowOnly = true;
         shadowCatcherMat.opacityFresnel = false;
-        shadowCatcherMat.primaryColor = new BABYLON.Color3(0.03, 0.03, 0.03);
+        shadowCatcherMat.primaryColor = new BABYLON.Color3(0.7, 0.7, 0.7);
 
         ground.material = shadowCatcherMat;
         ground.receiveShadows = true;
@@ -265,6 +266,24 @@
           }
         });
 
+        // Basic Ambient Occlusion (WebGL2 — supported on modern mobile browsers)
+        if (BABYLON.SSAO2RenderingPipeline.IsSupported) {
+          const ssao = new BABYLON.SSAO2RenderingPipeline(
+            "ssao",
+            scene,
+            { ssaoRatio: 0.5, blurRatio: 0.5 },
+            [camera],
+            false
+          );
+          ssao.radius = 0.3;
+          ssao.totalStrength = 0.9;
+          ssao.base = 0.1;
+          ssao.samples = 16;
+          ssao.maxZ = 100;
+          ssao.minZAspect = 0.2;
+          ssao.expensiveBlur = false;
+        }
+
         // Post-Processing (FXAA + Sharpen Pipeline)
         const pipeline = new BABYLON.DefaultRenderingPipeline(
           "defaultPipeline",
@@ -277,7 +296,7 @@
         pipeline.sharpenEnabled = true;
         pipeline.sharpen.edgeAmount = 0.2;
         pipeline.sharpen.colorAmount = 1.0;
-        engine.setHardwareScalingLevel(0.75);
+        engine.setHardwareScalingLevel(isMobile ? 1 : 0.75);
 
         return scene;
       };
