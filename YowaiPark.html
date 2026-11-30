@@ -5,6 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Yowai Park</title>
     <style>
+      :root {
+        --ui-text: rgb(35, 35, 35);
+        --ui-text-muted: rgba(35, 35, 35, 0.45);
+        --ui-bg: rgba(150, 150, 150, 0.14);
+        --ui-border: rgba(150, 150, 150, 0.32);
+        --ui-track: rgba(0, 0, 0, 0.14);
+        --ui-thumb: #1a1a1a;
+        --ui-thumb-ring: rgba(255, 255, 255, 0.85);
+      }
+
       html,
       body {
         overflow: hidden;
@@ -94,6 +104,94 @@
           left: 100%;
         }
       }
+
+      /* Lower-Left Day/Night Slider UI */
+      #sky-control {
+        position: fixed;
+        left: max(20px, env(safe-area-inset-left));
+        bottom: max(20px, env(safe-area-inset-bottom));
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        border-radius: 999px;
+        background: var(--ui-bg);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid var(--ui-border);
+        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.12);
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      .sky-label {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        color: var(--ui-text-muted);
+        cursor: pointer;
+        transition: color 0.2s ease, opacity 0.2s ease;
+      }
+
+      .sky-label.active {
+        color: var(--ui-text);
+      }
+
+      #sky-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 110px;
+        height: 6px;
+        margin: 0;
+        border-radius: 999px;
+        background: var(--ui-track);
+        outline: none;
+        cursor: pointer;
+      }
+
+      #sky-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--ui-thumb);
+        border: 2px solid var(--ui-thumb-ring);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+        cursor: grab;
+        transition: transform 0.15s ease;
+      }
+
+      #sky-slider::-webkit-slider-thumb:hover {
+        transform: scale(1.12);
+      }
+
+      #sky-slider::-webkit-slider-thumb:active {
+        cursor: grabbing;
+        transform: scale(1.05);
+      }
+
+      #sky-slider::-moz-range-track {
+        height: 6px;
+        border-radius: 999px;
+        background: var(--ui-track);
+      }
+
+      #sky-slider::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--ui-thumb);
+        border: 2px solid var(--ui-thumb-ring);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+        cursor: grab;
+        transition: transform 0.15s ease;
+      }
+
+      #sky-slider::-moz-range-thumb:hover {
+        transform: scale(1.12);
+      }
     </style>
 
     <!-- Babylon.js Core and Loaders CDNs -->
@@ -114,6 +212,21 @@
       </div>
     </div>
 
+    <!-- Lower-Left Day/Night Slider -->
+    <div id="sky-control" aria-label="Day and night lighting control">
+      <span id="label-day" class="sky-label active">day</span>
+      <input
+        id="sky-slider"
+        type="range"
+        min="0"
+        max="1"
+        step="0.01"
+        value="0"
+        aria-label="Day to night slider"
+      />
+      <span id="label-night" class="sky-label">night</span>
+    </div>
+
     <canvas id="renderCanvas"></canvas>
 
     <script>
@@ -129,6 +242,10 @@
       const loadingLabel = document.getElementById("loading-label");
       const loadingPercent = document.getElementById("loading-percent");
       const loadingBarFill = document.getElementById("loading-bar-fill");
+
+      const skySlider = document.getElementById("sky-slider");
+      const labelDay = document.getElementById("label-day");
+      const labelNight = document.getElementById("label-night");
 
       // Fixed Camera Target & Starting View
       const defaultCameraTarget = new BABYLON.Vector3(0, 2, 0);
@@ -179,17 +296,80 @@
         light.intensity = 0.3;
         light.autoCalcShadowZBounds = true;
 
+        // First Orange SpotLight ("lighttree") pointing up at (0, 3, 0) with 130-degree cone
+        const lighttree = new BABYLON.SpotLight(
+          "lighttree",
+          new BABYLON.Vector3(0, 3, 0),
+          new BABYLON.Vector3(0, 1, 0),
+          BABYLON.Tools.ToRadians(130),
+          2,
+          scene
+        );
+        lighttree.diffuse = new BABYLON.Color3(1, 0.5, 0);
+        lighttree.specular = new BABYLON.Color3(1, 0.5, 0);
+        lighttree.intensity = 0;
+
+        // Second Orange SpotLight ("lightman") at (1.3, 1, 0.17) aimed at (0.7, 2.3, 0.11), 60-degree cone
+        const lightmanPos = new BABYLON.Vector3(1.3, 1, 0.17);
+        const lightmanTarget = new BABYLON.Vector3(0.7, 2.3, 0.11);
+        const lightman = new BABYLON.SpotLight(
+          "lightman",
+          lightmanPos,
+          lightmanTarget.subtract(lightmanPos).normalize(),
+          BABYLON.Tools.ToRadians(60),
+          2,
+          scene
+        );
+        lightman.diffuse = new BABYLON.Color3(1, 0.5, 0);
+        lightman.specular = new BABYLON.Color3(1, 0.5, 0);
+        lightman.intensity = 0;
+        lightman.shadowMinZ = 0.1;
+        lightman.shadowMaxZ = 30;
+
+        // Third Orange SpotLight ("lightwoman") at (-0.5, 1, 1.35) aimed at (-0.2, 1.6, 0.6), 60-degree cone
+        const lightwomanPos = new BABYLON.Vector3(-0.5, 1, 1.35);
+        const lightwomanTarget = new BABYLON.Vector3(-0.2, 1.6, 0.6);
+        const lightwoman = new BABYLON.SpotLight(
+          "lightwoman",
+          lightwomanPos,
+          lightwomanTarget.subtract(lightwomanPos).normalize(),
+          BABYLON.Tools.ToRadians(60),
+          2,
+          scene
+        );
+        lightwoman.diffuse = new BABYLON.Color3(1, 0.5, 0);
+        lightwoman.specular = new BABYLON.Color3(1, 0.5, 0);
+        lightwoman.intensity = 0;
+        lightwoman.shadowMinZ = 0.1;
+        lightwoman.shadowMaxZ = 30;
+
+        const spotLights = [
+          { light: lighttree, maxIntensity: 15 },
+          { light: lightman, maxIntensity: 15 },
+          { light: lightwoman, maxIntensity: 8 },
+        ];
+
         // Shadows
         const shadowGenerator = new BABYLON.ShadowGenerator(2048, light);
         shadowGenerator.bias = 0.01;
         //shadowGenerator.darkness = 0.8;
+
+        const lightmanShadow = new BABYLON.ShadowGenerator(1024, lightman);
+        lightmanShadow.usePercentageCloserFiltering = true;
+        lightmanShadow.bias = 0.001;
+        lightmanShadow.normalBias = 0.01;
+
+        const lightwomanShadow = new BABYLON.ShadowGenerator(1024, lightwoman);
+        lightwomanShadow.usePercentageCloserFiltering = true;
+        lightwomanShadow.bias = 0.001;
+        lightwomanShadow.normalBias = 0.01;
 
         // Ensure all newly added meshes receive shadows
         scene.onNewMeshAddedObservable.add((mesh) => {
           mesh.receiveShadows = true;
         });
 
-        // Ground Plane (Grey Shadow Catcher)
+        // Ground Plane (Shadow Catcher)
         const ground = BABYLON.MeshBuilder.CreateGround(
           "ground",
           { width: 310, height: 30 },
@@ -202,10 +382,49 @@
         );
         shadowCatcherMat.shadowOnly = true;
         shadowCatcherMat.opacityFresnel = false;
-        shadowCatcherMat.primaryColor = new BABYLON.Color3(0.7, 0.7, 0.7);
+        shadowCatcherMat.primaryColor = new BABYLON.Color3(0.1, 0.1, 0.1);
 
         ground.material = shadowCatcherMat;
         ground.receiveShadows = true;
+        ground.isPickable = false;
+
+        // Wireframe Box (0.2 x 0.2 x 0.2 at 0, -0.1, 0)
+        const wireBox = BABYLON.MeshBuilder.CreateBox(
+          "wireBox",
+          { width: 0.2, height: 0.2, depth: 0.2 },
+          scene
+        );
+        wireBox.position = new BABYLON.Vector3(0, -0.1, 0);
+        wireBox.receiveShadows = false;
+        wireBox.actionManager = new BABYLON.ActionManager(scene);
+
+        const wireBoxMat = new BABYLON.StandardMaterial("wireBoxMat", scene);
+        wireBoxMat.wireframe = true;
+        wireBoxMat.emissiveColor = new BABYLON.Color3(0.2, 0.7, 1);
+        wireBoxMat.disableLighting = true;
+        wireBox.material = wireBoxMat;
+
+        // 3-Axis Position Gizmo (attaches on click, detaches when clicking elsewhere)
+        const gizmoManager = new BABYLON.GizmoManager(scene);
+        gizmoManager.positionGizmoEnabled = true;
+        gizmoManager.usePointerToAttachGizmos = false;
+        gizmoManager.attachableMeshes = [wireBox];
+
+        scene.onPointerObservable.add((pointerInfo) => {
+          if (pointerInfo.type === BABYLON.PointerEventTypes.POINTERTAP) {
+            const posGizmo = gizmoManager.gizmos.positionGizmo;
+            if (posGizmo && (posGizmo.isHovered || posGizmo.isDragging)) {
+              return;
+            }
+
+            const picked = pointerInfo.pickInfo?.pickedMesh;
+            if (picked === wireBox) {
+              gizmoManager.attachToMesh(wireBox);
+            } else {
+              gizmoManager.attachToMesh(null);
+            }
+          }
+        });
 
         // Load Model with Progress Tracking
         let maxPercent = 0;
@@ -247,6 +466,8 @@
           // Make loaded meshes cast shadows
           result.meshes.forEach((mesh) => {
             shadowGenerator.addShadowCaster(mesh);
+            lightmanShadow.addShadowCaster(mesh);
+            lightwomanShadow.addShadowCaster(mesh);
           });
 
           return root;
@@ -254,7 +475,9 @@
 
         await loadModel(model1Url, 0);
 
-        // Refine MASK alpha edges on artwork1 and artwork2
+        // Refine MASK alpha edges on artwork1/artwork2 & clamp-then-invert "scar" texture
+        let scarMat = null;
+        const materialTasks = [];
         scene.materials.forEach((mat) => {
           if (mat.name === "artwork1" || mat.name === "artwork2") {
             mat.transparencyMode =
@@ -264,7 +487,71 @@
               mat.albedoTexture.anisotropicFilteringLevel = 4;
             }
           }
+
+          if (mat.name === "scar" && mat.albedoTexture) {
+            scarMat = mat;
+            materialTasks.push(
+              (async () => {
+                const srcTex = mat.albedoTexture;
+                if (!srcTex.isReady()) {
+                  await new Promise((resolve) => {
+                    srcTex.onLoadObservable.addOnce(resolve);
+                  });
+                }
+
+                const size = srcTex.getSize();
+                const pixels = await srcTex.readPixels();
+                if (!pixels || !size.width || !size.height) return;
+
+                // 1. Clamp <= 0.5 grey (128) to 0, remap 128..255 -> 0..255
+                // 2. Invert (255 - clamped)
+                const blackPoint = 10;
+                const scale = 255 / (255 - blackPoint);
+                const processed = new Uint8Array(pixels.length);
+                for (let i = 0; i < pixels.length; i += 4) {
+                  for (let c = 0; c < 3; c++) {
+                    const val = pixels[i + c];
+                    const clamped =
+                      val <= blackPoint
+                        ? 0
+                        : Math.min(255, Math.round((val - blackPoint) * scale));
+                    processed[i + c] = 255 - clamped;
+                  }
+                  processed[i + 3] = pixels[i + 3];
+                }
+
+                const emissiveTex = BABYLON.RawTexture.CreateRGBATexture(
+                  processed,
+                  size.width,
+                  size.height,
+                  scene,
+                  true,
+                  false,
+                  srcTex.samplingMode
+                );
+                emissiveTex.name = `${srcTex.name}_emissive`;
+                emissiveTex.gammaSpace = srcTex.gammaSpace;
+                emissiveTex.coordinatesIndex = srcTex.coordinatesIndex;
+                emissiveTex.wrapU = srcTex.wrapU;
+                emissiveTex.wrapV = srcTex.wrapV;
+                emissiveTex.uOffset = srcTex.uOffset;
+                emissiveTex.vOffset = srcTex.vOffset;
+                emissiveTex.uScale = srcTex.uScale;
+                emissiveTex.vScale = srcTex.vScale;
+                emissiveTex.uAng = srcTex.uAng;
+                emissiveTex.vAng = srcTex.vAng;
+                emissiveTex.wAng = srcTex.wAng;
+                emissiveTex.anisotropicFilteringLevel =
+                  srcTex.anisotropicFilteringLevel;
+
+                mat.emissiveTexture = emissiveTex;
+                mat.emissiveColor = new BABYLON.Color3(1, 0.5, 0);
+                mat.emissiveIntensity = 0;
+              })()
+            );
+          }
         });
+        await Promise.all(materialTasks);
 
         // Basic Ambient Occlusion (WebGL2 — supported on modern mobile browsers)
         if (BABYLON.SSAO2RenderingPipeline.IsSupported) {
@@ -284,7 +571,7 @@
           ssao.expensiveBlur = false;
         }
 
-        // Post-Processing (FXAA + Sharpen Pipeline)
+        // Post-Processing (FXAA + Sharpen + Bloom Pipeline)
         const pipeline = new BABYLON.DefaultRenderingPipeline(
           "defaultPipeline",
           true,
@@ -296,25 +583,154 @@
         pipeline.sharpenEnabled = true;
         pipeline.sharpen.edgeAmount = 0.2;
         pipeline.sharpen.colorAmount = 1.0;
+
+        pipeline.bloomEnabled = true;
+        pipeline.bloomThreshold = 1.05;
+        pipeline.bloomWeight = 0.4;
+        pipeline.bloomKernel = 64;
+        pipeline.bloomScale = 0.5;
+
         engine.setHardwareScalingLevel(isMobile ? 1 : 0.75);
 
-        return scene;
+        return { scene, light, spotLights, shadowCatcherMat, pipeline, scarMat };
+      };
+
+      const applySkyValue = (
+        scene,
+        light,
+        spotLights,
+        shadowCatcherMat,
+        pipeline,
+        scarMat,
+        t
+      ) => {
+        // clearColor: (1, 1, 1, 1) -> (0.01, 0.01, 0.01, 1)
+        const c = 1 - t * 0.99;
+        scene.clearColor.set(c, c, c, 1);
+
+        // light.intensity: 0.3 -> 0
+        light.intensity = 0.3 * (1 - t);
+
+        // spotLights intensity: 0 -> maxIntensity
+        spotLights.forEach(({ light: sl, maxIntensity }) => {
+          sl.intensity = t * maxIntensity;
+        });
+
+        // scar emissiveIntensity: 0 -> 1
+        if (scarMat) {
+          scarMat.emissiveIntensity = t;
+        }
+
+        // scene.environmentIntensity: 1.2 -> 0.05
+        scene.environmentIntensity = 1.2 - t * 1.15;
+
+        // shadowCatcherMat.primaryColor: (0.1, 0.1, 0.1) -> (0.01, 0.01, 0.01)
+        const sc = 0.1 - t * 0.09;
+        shadowCatcherMat.primaryColor.copyFromFloats(sc, sc, sc);
+
+        // Lower bloom threshold in night mode so orange emission (1, 0.5, 0) at intensity 1 blooms
+        pipeline.bloomThreshold = 1.05 - t * 0.75;
+
+        // Adapt UI contrast smoothly between light and dark backgrounds
+        const fg = Math.round(35 + t * 205);
+        const track = Math.round(t * 255);
+        const thumb = Math.round(26 + t * 214);
+        const ring = Math.round(255 - t * 225);
+
+        const rootStyle = document.documentElement.style;
+        rootStyle.setProperty("--ui-text", `rgb(${fg}, ${fg}, ${fg})`);
+        rootStyle.setProperty(
+          "--ui-text-muted",
+          `rgba(${fg}, ${fg}, ${fg}, 0.5)`
+        );
+        rootStyle.setProperty(
+          "--ui-track",
+          `rgba(${track}, ${track}, ${track}, 0.2)`
+        );
+        rootStyle.setProperty(
+          "--ui-thumb",
+          `rgb(${thumb}, ${thumb}, ${thumb})`
+        );
+        rootStyle.setProperty(
+          "--ui-thumb-ring",
+          `rgba(${ring}, ${ring}, ${ring}, 0.85)`
+        );
+
+        labelDay.classList.toggle("active", t < 0.5);
+        labelNight.classList.toggle("active", t >= 0.5);
       };
 
       createScene()
-        .then((scene) => {
-          engine.runRenderLoop(() => scene.render());
+        .then(
+          ({
+            scene,
+            light,
+            spotLights,
+            shadowCatcherMat,
+            pipeline,
+            scarMat,
+          }) => {
+            applySkyValue(
+              scene,
+              light,
+              spotLights,
+              shadowCatcherMat,
+              pipeline,
+              scarMat,
+              parseFloat(skySlider.value)
+            );
 
-          scene.executeWhenReady(() => {
-            loadingBarFill.classList.remove("indeterminate");
-            loadingBarFill.style.width = "100%";
-            loadingPercent.textContent = "100%";
-            loadingOverlay.classList.add("hidden");
-            setTimeout(() => {
-              loadingOverlay.style.display = "none";
-            }, 400);
-          });
-        })
+            skySlider.addEventListener("input", (e) => {
+              applySkyValue(
+                scene,
+                light,
+                spotLights,
+                shadowCatcherMat,
+                pipeline,
+                scarMat,
+                parseFloat(e.target.value)
+              );
+            });
+
+            labelDay.addEventListener("click", () => {
+              skySlider.value = "0";
+              applySkyValue(
+                scene,
+                light,
+                spotLights,
+                shadowCatcherMat,
+                pipeline,
+                scarMat,
+                0
+              );
+            });
+
+            labelNight.addEventListener("click", () => {
+              skySlider.value = "1";
+              applySkyValue(
+                scene,
+                light,
+                spotLights,
+                shadowCatcherMat,
+                pipeline,
+                scarMat,
+                1
+              );
+            });
+
+            engine.runRenderLoop(() => scene.render());
+
+            scene.executeWhenReady(() => {
+              loadingBarFill.classList.remove("indeterminate");
+              loadingBarFill.style.width = "100%";
+              loadingPercent.textContent = "100%";
+              loadingOverlay.classList.add("hidden");
+              setTimeout(() => {
+                loadingOverlay.style.display = "none";
+              }, 400);
+            });
+          }
+        )
         .catch((err) => {
           console.error("Failed to load scene:", err);
           loadingBarFill.classList.remove("indeterminate");
